@@ -1,0 +1,31 @@
+Fleury V4 SMA filter
+
+Spring Boot configuration properties:
+
+simulator.sma-filter-enabled=false
+simulator.sma-filter-period=280
+
+Examples:
+
+simulator.sma-filter-enabled=true
+simulator.sma-filter-period=280
+
+or:
+
+simulator.sma-filter-enabled=true
+simulator.sma-filter-period=200
+
+or:
+
+simulator.sma-filter-enabled=true
+simulator.sma-filter-period=60
+
+Behavior:
+- When disabled, Fleury V4 keeps its previous entry behavior.
+- When enabled, a new entry is allowed only when the previous completed candle
+  closed above the configured SMA.
+- The SMA uses the configured number of completed candles ending on the previous
+  candle, so the current candle is never used to calculate the entry signal.
+- The filter applies to Monday entries and Tuesday re-entries.
+- Existing positions are not forcibly closed when price falls below the SMA.
+- If the period is omitted or configured as 0, the default period is 280.

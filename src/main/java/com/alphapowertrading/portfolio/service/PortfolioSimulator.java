@@ -31,23 +31,42 @@ public class PortfolioSimulator {
       throw new IllegalArgumentException("No dates available for the configured portfolio");
     }
 
+    Map<YearMonth, LocalDate> calculationDates = lastAvailableDateByMonth(dates);
     Map<String, Double> realWeights = new LinkedHashMap<>();
     Map<LocalDate, Double> portfolioReturns = new LinkedHashMap<>();
     List<PortfolioMonthResult> monthResults = new ArrayList<>();
-    YearMonth previousMonth = null;
+    double pendingTransactionCost = 0.0;
+    Map<String, Double> pendingWeights = null;
 
-    for (LocalDate date : dates) {
+    for (int index = 0; index < dates.size(); index++) {
+      LocalDate date = dates.get(index);
+
+      if (pendingWeights != null) {
+        realWeights = new LinkedHashMap<>(pendingWeights);
+        pendingWeights = null;
+      }
+
+      double grossDailyReturn = 0.0;
+      for (Map.Entry<String, Double> entry : realWeights.entrySet()) {
+        grossDailyReturn += entry.getValue()
+            * seriesBySymbol.get(entry.getKey()).dailyReturns().getOrDefault(date, 0.0);
+      }
+
+      double dailyReturn = grossDailyReturn - pendingTransactionCost;
+      portfolioReturns.put(date, dailyReturn);
+      pendingTransactionCost = 0.0;
+
       YearMonth month = YearMonth.from(date);
-      double transactionCostForDay = 0.0;
-      if (!month.equals(previousMonth)) {
-        LocalDate trainingEnd = month.atDay(1).minusDays(1);
+      if (date.equals(calculationDates.get(month))) {
+        LocalDate trainingEnd = date;
         LocalDate trainingStart = month.minusMonths(properties.trainingMonths()).atDay(1);
 
         Map<String, Double> sharpes = new LinkedHashMap<>();
         for (Map.Entry<String, DailyReturnSeries> entry : seriesBySymbol.entrySet()) {
           sharpes.put(
               entry.getKey(),
-              sharpeCalculator.calculate(entry.getValue().dailyReturns(), trainingStart, trainingEnd));
+              sharpeCalculator.calculate(
+                  entry.getValue().dailyReturns(), trainingStart, trainingEnd));
         }
 
         Map<String, Double> targetWeights = weightCalculator.calculate(
@@ -64,45 +83,39 @@ public class PortfolioSimulator {
 
         double turnover = 0.0;
         double transactionCost = 0.0;
+        Map<String, Double> realAfter = new LinkedHashMap<>(realBefore);
         if (rebalance) {
           if (!realWeights.isEmpty()) {
             turnover = targetWeights.keySet().stream()
-                .mapToDouble(symbol -> Math.abs(targetWeights.get(symbol) - realBefore.get(symbol)))
+                .mapToDouble(symbol -> Math.abs(
+                    targetWeights.get(symbol) - realBefore.get(symbol)))
                 .sum();
-              double tradedCapital = turnover / 2.0;
+            double tradedCapital = turnover / 2.0;
             transactionCost = tradedCapital
                 * (properties.buyCost()
                     + properties.sellCost()
                     + properties.spreadSlippage());
-            transactionCostForDay = transactionCost;
           }
-          realWeights = new LinkedHashMap<>(targetWeights);
-        } else {
-          realWeights = new LinkedHashMap<>(realBefore);
+          realAfter = new LinkedHashMap<>(targetWeights);
+          pendingWeights = new LinkedHashMap<>(realAfter);
+          pendingTransactionCost = transactionCost;
         }
 
         monthResults.add(new PortfolioMonthResult(
             month,
+            date,
             Map.copyOf(sharpes),
             Map.copyOf(targetWeights),
             Map.copyOf(realBefore),
-            Map.copyOf(realWeights),
+            Map.copyOf(realAfter),
             rebalance,
             turnover,
             transactionCost));
-        previousMonth = month;
       }
 
-      double grossDailyReturn = 0.0;
-      for (Map.Entry<String, Double> entry : realWeights.entrySet()) {
-        grossDailyReturn += entry.getValue()
-            * seriesBySymbol.get(entry.getKey()).dailyReturns().getOrDefault(date, 0.0);
+      if (!realWeights.isEmpty()) {
+        realWeights = driftWeights(realWeights, date, seriesBySymbol, grossDailyReturn);
       }
-
-      double dailyReturn = grossDailyReturn - transactionCostForDay;
-      portfolioReturns.put(date, dailyReturn);
-
-      realWeights = driftWeights(realWeights, date, seriesBySymbol, grossDailyReturn);
     }
 
     return new Result(portfolioReturns, monthResults);
@@ -120,6 +133,14 @@ public class PortfolioSimulator {
       drifted.put(entry.getKey(), entry.getValue() * (1.0 + assetReturn) / denominator);
     }
     return drifted;
+  }
+
+  private static Map<YearMonth, LocalDate> lastAvailableDateByMonth(List<LocalDate> dates) {
+    Map<YearMonth, LocalDate> result = new LinkedHashMap<>();
+    for (LocalDate date : dates) {
+      result.put(YearMonth.from(date), date);
+    }
+    return result;
   }
 
   private static List<LocalDate> allDates(

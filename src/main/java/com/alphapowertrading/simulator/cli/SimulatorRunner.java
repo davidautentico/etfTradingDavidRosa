@@ -1,6 +1,8 @@
 package com.alphapowertrading.simulator.cli;
 
 import com.alphapowertrading.simulator.config.SimulatorProperties;
+import com.alphapowertrading.simulator.core.broker.FedFundsRateProvider;
+import com.alphapowertrading.simulator.core.broker.FinancingRateProvider;
 import com.alphapowertrading.simulator.core.broker.PositionSide;
 import com.alphapowertrading.simulator.core.broker.Trade;
 import com.alphapowertrading.simulator.core.chart.JFreeChartGenerator;
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
@@ -33,20 +36,26 @@ public class SimulatorRunner implements CommandLineRunner {
   private final JFreeChartGenerator chartGenerator;
   private final double commissionRate;
   private final double spread;
+  private final FinancingRateProvider financingRateProvider;
 
   public SimulatorRunner(
-      CsvLoader csvLoader,
-      SimulatorProperties properties,
-      Map<String, Strategy> strategies,
-      JFreeChartGenerator chartGenerator,
-      @Value("${simulator.commission-rate:0.0}") double commissionRate,
-      @Value("${simulator.spread:0.0}") double spread) {
+          CsvLoader csvLoader,
+          SimulatorProperties properties,
+          Map<String, Strategy> strategies,
+          JFreeChartGenerator chartGenerator,
+          @Value("${simulator.commission-rate:0.0}") double commissionRate,
+          @Value("${simulator.spread:0.0}") double spread) {
+
     this.csvLoader = csvLoader;
     this.properties = properties;
     this.strategies = strategies;
     this.chartGenerator = chartGenerator;
     this.commissionRate = commissionRate;
     this.spread = spread;
+    this.financingRateProvider =
+            properties.financingEnabled()
+                    ? new FedFundsRateProvider()
+                    : FinancingRateProvider.zero();
   }
 
   @Override
@@ -115,7 +124,10 @@ public class SimulatorRunner implements CommandLineRunner {
             commissionRate,
             spread,
             properties.startDate(),
-            properties.endDate());
+            properties.endDate(),
+            properties.leverage(),
+            financingRateProvider,
+            properties.financingSpread());
 
     BacktestReport report = engine.run(marketData, strategy);
 
@@ -203,7 +215,7 @@ public class SimulatorRunner implements CommandLineRunner {
 
     Path outputFile =
         outputDirectory.resolve(
-            symbol + "_" + strategyName + "_daily_returns_" + fileTimestamp + ".csv");
+            symbol + "_" + strategyName + "_daily_returns.csv");
 
     int startIndex = findStartIndex(marketData);
     int endIndex = findEndIndex(marketData);
@@ -339,7 +351,7 @@ public class SimulatorRunner implements CommandLineRunner {
 
     lines.add(
         "symbol;strategy;startDate;endDate;trades;win%;avgWin%;avgLose%;avgProfit%;"
-            + "profitFactor;sharpe;cagr%;avgDD%;maxDD%;taxes;netEquity");
+            + "profitFactor;sharpe;cagr%;avgDD%;maxDD%;financingCost;taxes;netEquity");
 
     for (BacktestResult result : results) {
       BacktestReport report = result.report();
@@ -373,6 +385,8 @@ public class SimulatorRunner implements CommandLineRunner {
               + formatNumber(report.averageDrawdown() * 100.0)
               + ";"
               + formatNumber(report.maxDrawdown() * 100.0)
+              + ";"
+              + formatNumber(report.totalFinancingCost())
               + ";"
               + formatNumber(report.totalTaxes())
               + ";"
@@ -430,6 +444,7 @@ public class SimulatorRunner implements CommandLineRunner {
     System.out.printf("CAGR: %.2f%% | ", report.cagr() * 100.0);
     System.out.printf("AvgDD: %.2f%% | ", report.averageDrawdown() * 100.0);
     System.out.printf("MaxDD: %.2f%% | ", report.maxDrawdown() * 100.0);
+    System.out.printf("Financing: %.2f | ", report.totalFinancingCost());
     System.out.printf("Taxes: %.2f | ", report.totalTaxes());
     System.out.printf("Net Equity: %.2f%n", report.netFinalEquity());
 

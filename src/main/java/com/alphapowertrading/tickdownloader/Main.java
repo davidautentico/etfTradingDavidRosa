@@ -31,13 +31,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static java.lang.Thread.sleep;
+
 public final class Main {
 
   private static final String USER_TOKEN =
           "REPLACE_WITH_YOUR_CURRENT_USER_TOKEN";
 
   private static final String WS_TOKEN =
-          "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtZHMtY2xpZW50IiwiaXNzIjoidG9rZW4tc2VydmljZSIsInNjb3BlIjoid2Vic29ja2V0IiwiaWF0IjoxNzg5MTQxNzA2LCJleHAiOjE3ODkxNDIxMjZ9.pHpcFksUj-B_d5HhXybhvQj1SBstplePX9OeJLH3Wqo";
+          "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtZHMtY2xpZW50IiwiaXNzIjoidG9rZW4tc2VydmljZSIsInNjb3BlIjoid2Vic29ja2V0IiwiaWF0IjoxNzkxMTMzODg3LCJleHAiOjE3OTExMzQzMDd9.GS8Y7lPZasMwhfuuG7czDDdjAFz-OiyYYdLjQxcqS5I";
   private static final String TRACING_SALT =
           "af5a8d16eb5dc49f8a72b26fd9185475c7a";
 
@@ -54,9 +56,18 @@ public final class Main {
   private static final String MARKET = "ETR>STX";
 
   private static final List<String> DEFAULT_ISINS =
-          List.of(  "IE00BLRPRL42","IE00B52VJ196","IE00B4K48X80","IE000Z7P04F4","IE00BFZXGZ54","FR0010342592",
-            "LU0411078552","XS2399364152","IE00B53SZB19"
+          List.of(  "IE00BL25JP72","IE00B3WJKG14","DE000A0S9GB0",
+                  "IE00BLRPRL42","IE00B52VJ196","IE00B4K48X80","IE000Z7P04F4","IE00BFZXGZ54","FR0010342592",
+            "LU0411078552","XS2399364152","IE00B53SZB19","IE00B4L5Y983","IE00BK5BQT80","LU0908500753",
+                  "IE00BMC38736","IE00B5BMR087",
+          "XS2472195952","JE00B2NFTF36",
+          "JE00B2NFTW01","JE00B2NFTD12","IE000IR2DEM6",
+                  "IE00B3YLTY66","IE000VAHT5T0","IE000XZSV718","XS3306516876",
+                  "JE00B2NFTW01","JE00B2NFTD12",
+                  "IE00B3YLTY66","IE000VAHT5T0","IE000XZSV718","XS3306516876"
           );
+
+
 
   private static final String DEFAULT_FROM =
           "2000-01-01T06:00:00Z";
@@ -143,7 +154,15 @@ public final class Main {
       client.authenticate(mdsToken);
 
       for (String isin : isins) {
-        downloadInstrument(client, isin, from, to, fromDate, toDate, quality);
+        try {
+          downloadInstrument(client, isin, from, to, fromDate, toDate, quality);
+        }catch (Exception e){
+          System.err.println("Error downloading " + isin +" msg: " + e.getMessage());
+          client.close();
+          client.connect();
+          client.authenticate(mdsToken);
+        }
+        //sleep(5000);
       }
     }
   }

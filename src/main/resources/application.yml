@@ -1,17 +1,27 @@
 simulator:
-  symbols: EUR_USD,IWQU,CMOD,LQQ,8PSB,8PSG,EUNK,SXRV #L8I7 #VZLC,8PSB,SXRV,EUNK,CL2,L8I7,8PSG,QQQ,QQQ3 #TQQQ_us #QQQ3 #,TQQQ,SXRV,EUNK,CL2,L8I7 #CL2,SXRV, EUNK, L8I7 #SXRV #EQQB #SXRV_25022022 #EQQB #SXRV_25022022
-  strategies: fleuryv4,byh,fleuryday
+  symbols: QQQ3 #WCOG,VZLD,DBMFE,IWQU,CMOD,LQQ,8PSB,8PSG,EUNK,SXRV #L8I7 #VZLC,8PSB,SXRV,EUNK,CL2,L8I7,8PSG,QQQ,QQQ3 #TQQQ_us #QQQ3 #,TQQQ,SXRV,EUNK,CL2,L8I7 #CL2,SXRV, EUNK, L8I7 #SXRV #EQQB #SXRV_25022022 #EQQB #SXRV_25022022
+  strategies: fleuryv4
   start-date: 2016-01-01
   end-date: 2026-12-31
   decimals: 4
   data-directory: data/local
   initial-capital: 50000
   strategy: fleuryday
+  sharpe-filter-enabled: false
+  sharpe-filter-months: 12
+  sharpe-filter-threshold: 0.0
   show-trades: true
   show-loss-week: false
   loss-week-threshold: -5.0
+  byh-drawdown-cash-threshold: -90
+  byh-reenter-on-recovery: true
+  sma-filter-enabled: false
+  sma-filter-period: 30
+  leverage: 1.0
+  financing-enabled: false
+  financing-spread: 0.1
   show-max-dd: false
-  commission-rate: 0.0005 #0.0012 es myinvestor #0.00 trding212 #0.0005 IB
+  commission-rate: 0.0000 #0.0012 es myinvestor #0.00 trding212 #0.0005 IB
   spread: 0.000 #bid-ask spread QQQ3 spread 0,12% #SXRV spread 0,03% #EQAC spread 0.021%
 
 tickdownloader:
@@ -114,18 +124,15 @@ statistical-analysis:
   output-file: data/statistics/EURUSD_statistics.csv
 portfolio:
   assets:
-    - symbol: LQQ
-      strategy: fleuryv4
-      daily-returns-file: LQQ_fleuryv4_daily_returns_727364000.csv
-    - symbol: EUNK
+    - symbol: SXRV
       strategy: byh
-      daily-returns-file: EUNK_byh_daily_returns_57720000.csv
-    - symbol: CMOD
-      strategy: byh
-      daily-returns-file: CMOD_byh_daily_returns_620976000.csv
+      daily-returns-file: SXRV_byh_daily_returns.csv
     - symbol: 8PSG
       strategy: byh
-      daily-returns-file: 8PSG_byh_daily_returns_918909000.csv
+      daily-returns-file: 8PSG_byh_daily_returns.csv
+    - symbol: XAAG
+      strategy: byh
+      daily-returns-file: XAAG_byh_daily_returns.csv
   training-months: 12
   minimum-weight: 0.05
   rebalance-threshold: 0.10
@@ -135,6 +142,15 @@ portfolio:
   spread-slippage: 0.001
   data-directory: data/local/trades
   output-directory: data/local/trades
-  initial-capital: 50000
+  initial-capital: 3000
+  allocation-capital: 5500
   start-date: 2019-01-01
   end-date: 2026-12-31
+sma:
+  portfolio:
+    minimum-strategy-trades: 50
+    minimum-combined-trades: 500
+    maximum-strategies: 5
+    weight-step-percent: 5
+    minimum-individual-sharpe: 0.0
+    minimum-individual-profit-factor: 1.20

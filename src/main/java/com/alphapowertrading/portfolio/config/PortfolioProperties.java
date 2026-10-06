@@ -18,6 +18,7 @@ public record PortfolioProperties(
     String dataDirectory,
     String outputDirectory,
     double initialCapital,
+    double allocationCapital,
     LocalDate startDate,
     LocalDate endDate) {
 
@@ -35,6 +36,7 @@ public record PortfolioProperties(
         ? dataDirectory + "/trades"
         : outputDirectory;
     initialCapital = initialCapital <= 0 ? 100_000.0 : initialCapital;
+    allocationCapital = allocationCapital <= 0 ? initialCapital : allocationCapital;
   }
 
   private static List<Asset> defaultAssets() {

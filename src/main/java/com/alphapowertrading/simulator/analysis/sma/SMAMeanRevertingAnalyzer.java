@@ -20,11 +20,11 @@ public class SMAMeanRevertingAnalyzer {
           MarketData marketData,
           SMAMeanRevertingParameters parameters) {
 
-    ZoneId zoneId = ZoneId.of("Europe/Madrid");
+    int[] localHours = calculateLocalHours(marketData.candles(), MADRID_ZONE);
+    double[] sma = calculateSma(marketData, parameters.smaLength());
 
-    int[] localHours = calculateLocalHours(marketData.candles(), zoneId);
-
-    return analyze(marketData, parameters, 0, marketData.size() - 1 ,localHours);
+    return analyze(
+            marketData, parameters, 0, marketData.size() - 1, localHours, sma);
   }
 
   public SMAMeanRevertingResult analyze(
@@ -34,13 +34,29 @@ public class SMAMeanRevertingAnalyzer {
           int endIndex,
           int[] localHours) {
 
+    double[] sma = calculateSma(marketData, parameters.smaLength());
+    return analyze(
+            marketData, parameters, startIndex, endIndex, localHours, sma);
+  }
+
+  /**
+   * Analyze using a precomputed SMA array. The caller can reuse the array
+   * across parameter combinations to reduce allocations and GC pressure.
+   */
+  public SMAMeanRevertingResult analyze(
+          MarketData marketData,
+          SMAMeanRevertingParameters parameters,
+          int startIndex,
+          int endIndex,
+          int[] localHours,
+          double[] sma) {
+
     validateRange(marketData, startIndex, endIndex);
 
     if (marketData.size() == 0) {
       return emptyResult(parameters);
     }
 
-    double[] sma = calculateSma(marketData, parameters.smaLength());
     int[] tradingHours = parameters.tradingHours();
 
     long distance = toMinipips(parameters.distancePips());
@@ -49,7 +65,7 @@ public class SMAMeanRevertingAnalyzer {
     double transactionCost = parameters.transactionCostPips();
 
     PositionState positions = createPositionState(parameters);
-    Statistics statistics = new Statistics(endIndex - startIndex + 1);
+    Statistics statistics = new Statistics(Math.min(64, endIndex - startIndex + 1));
 
     for (int index = Math.max(startIndex, parameters.smaLength());
          index <= endIndex;
@@ -82,6 +98,117 @@ public class SMAMeanRevertingAnalyzer {
             marketData,
             startIndex,
             endIndex);
+  }
+
+
+  /**
+   * Replays one parameter configuration and returns every closed trade.
+   *
+   * <p>This method is intended for OOS diagnostics. It uses the supplied cached
+   * local-hour and SMA arrays so repeated walk-forward diagnostics do not create
+   * large temporary arrays.
+   */
+  public List<SMATrade> analyzeTrades(
+      MarketData marketData,
+      SMAMeanRevertingParameters parameters,
+      int startIndex,
+      int endIndex,
+      int[] localHours,
+      double[] sma) {
+
+    validateRange(marketData, startIndex, endIndex);
+
+    List<SMATrade> trades = new java.util.ArrayList<>();
+    if (marketData.size() == 0) {
+      return trades;
+    }
+
+    long distance = toMinipips(parameters.distancePips());
+    long tpDistance = toMinipips(parameters.tpPips());
+    long slDistance = toMinipips(parameters.slPips());
+    double transactionCost = parameters.transactionCostPips();
+    PositionState positions = createPositionState(parameters);
+
+    for (int index = Math.max(startIndex, parameters.smaLength());
+        index <= endIndex;
+        index++) {
+
+      Candle candle = marketData.get(index);
+
+      for (int slot = 0; slot < positions.active.length; slot++) {
+        if (!positions.active[slot]) {
+          continue;
+        }
+
+        updateMaeMfe(candle, positions, slot);
+
+        long exitPrice = findExitPrice(candle, index, sma, positions, slot);
+        if (exitPrice == Long.MIN_VALUE) {
+          continue;
+        }
+
+        closePosition(
+            exitPrice,
+            slot,
+            positions,
+            transactionCost,
+            marketData,
+            index,
+            trades);
+      }
+
+      if (canOpenPosition(
+          candle,
+          index,
+          sma,
+          parameters.tradingHours(),
+          parameters,
+          distance,
+          localHours)) {
+        openPosition(
+            candle,
+            index,
+            parameters,
+            positions,
+            tpDistance,
+            slDistance);
+      }
+    }
+
+    return trades;
+  }
+
+  private void closePosition(
+      long exitPrice,
+      int slot,
+      PositionState positions,
+      double transactionCost,
+      MarketData marketData,
+      int exitIndex,
+      List<SMATrade> trades) {
+
+    double grossPips =
+        (positions.entryPrices[slot] - exitPrice) / MINIPIPS_PER_PIP;
+
+    double netPips = grossPips - transactionCost;
+
+    trades.add(
+        new SMATrade(
+            positions.entryIndexes[slot],
+            exitIndex,
+            marketData.get(positions.entryIndexes[slot]).date(),
+            marketData.get(exitIndex).date(),
+            positions.entryPrices[slot],
+            exitPrice,
+            grossPips,
+            transactionCost,
+            netPips,
+            positions.maes[slot],
+            positions.mfes[slot]));
+
+    positions.active[slot] = false;
+    positions.maes[slot] = 0.0;
+    positions.mfes[slot] = 0.0;
   }
 
   private void validateRange(
@@ -585,9 +712,9 @@ public class SMAMeanRevertingAnalyzer {
 
   private static final class Statistics {
 
-    private final double[] returns;
-    private final double[] tradeMaes;
-    private final double[] tradeMfes;
+    private double[] returns;
+    private double[] tradeMaes;
+    private double[] tradeMfes;
 
     private int operations;
     private int winningOperations;
@@ -604,15 +731,29 @@ public class SMAMeanRevertingAnalyzer {
     private double maxDrawdown;
 
     private Statistics(int capacity) {
-      returns = new double[capacity];
-      tradeMaes = new double[capacity];
-      tradeMfes = new double[capacity];
+      int initialCapacity = Math.max(1, capacity);
+      returns = new double[initialCapacity];
+      tradeMaes = new double[initialCapacity];
+      tradeMfes = new double[initialCapacity];
+    }
+
+    private void ensureCapacity(int required) {
+      if (required <= returns.length) {
+        return;
+      }
+
+      int newCapacity = Math.max(required, returns.length + returns.length / 2 + 1);
+      returns = Arrays.copyOf(returns, newCapacity);
+      tradeMaes = Arrays.copyOf(tradeMaes, newCapacity);
+      tradeMfes = Arrays.copyOf(tradeMfes, newCapacity);
     }
 
     private void add(
             double netPips,
             double mae,
             double mfe) {
+
+      ensureCapacity(operations + 1);
 
       returns[operations] = netPips;
       tradeMaes[operations] = mae;

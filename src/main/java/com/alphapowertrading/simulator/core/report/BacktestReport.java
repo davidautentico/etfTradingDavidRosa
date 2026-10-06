@@ -17,7 +17,9 @@ public record BacktestReport(
         List<Double> equityCurve,
         double averageDrawdown,
         double maxDrawdown,
-        double cagr
+        double cagr,
+        double totalFinancingCost,
+        Map<Integer, Double> annualFinancingCosts
 ) {
 
     private static final double ANNUALIZATION_FACTOR =
@@ -29,6 +31,7 @@ public record BacktestReport(
     public BacktestReport {
         trades = List.copyOf(trades);
         equityCurve = List.copyOf(equityCurve);
+        annualFinancingCosts = Map.copyOf(annualFinancingCosts);
     }
 
     public double avgProfitInPips() {
@@ -186,6 +189,10 @@ public record BacktestReport(
         return taxCalculation().totalTaxes();
     }
 
+    public double totalFinancingCost() {
+        return totalFinancingCost;
+    }
+
     public double netFinalEquity() {
         return finalEquity - totalTaxes();
     }
@@ -325,6 +332,14 @@ public record BacktestReport(
                                         )
                                 )
                         );
+
+        for (Map.Entry<Integer, Double> financing :
+                annualFinancingCosts.entrySet()) {
+            profits.merge(
+                    financing.getKey(),
+                    -financing.getValue(),
+                    Double::sum);
+        }
 
         return profits.entrySet()
                 .stream()

@@ -88,3 +88,59 @@ Los precios se almacenan como `long`, eliminando la coma decimal:
 - `366,60` -> `36660`
 
 La columna `Vol.` del CSV se ignora completamente.
+
+# Simulator: leverage, Fed financing and BYH drawdown cash
+
+## Global leverage
+
+```yaml
+simulator:
+  leverage: 2.0
+```
+
+`1.0` means no leverage. `2.0` means that a strategy requesting 100% of
+available cash can hold approximately 2x notional exposure.
+
+The leverage is implemented in `Broker`, so existing strategies do not need
+to be rewritten.
+
+## Financing
+
+```yaml
+simulator:
+  financing-enabled: true
+  financing-spread: 0.0
+```
+
+The simulator uses the Federal Funds Effective Rate as a financing proxy.
+The embedded historical schedule is an annual-average approximation from
+1985 onward. A broker-specific spread can be added with `financing-spread`.
+
+Financing accrues on the borrowed cash of leveraged long positions using
+actual calendar days between market observations. A newly opened position
+does not pay financing before its entry date.
+
+This is a modelling proxy, not an exact broker margin schedule.
+
+## Buy & Hold drawdown -> cash
+
+```yaml
+simulator:
+  byh-drawdown-cash-threshold: -0.40
+  byh-reenter-on-recovery: true
+```
+
+With `-0.40`:
+
+1. If the symbol close has a drawdown <= -40%, BYH closes at that close.
+2. It remains in cash while drawdown <= -40%.
+3. When a later close has drawdown > -40%, BYH re-enters at that close.
+4. The re-entry therefore affects exposure from the following candle onward.
+5. No future candle is used to make the decision.
+
+Set the threshold to `0.0` to disable the drawdown cash mechanism.
+
+## Tax treatment
+
+Financing costs are included as annual expenses in the existing annual tax
+calculation, reducing taxable trading profit for the corresponding year.

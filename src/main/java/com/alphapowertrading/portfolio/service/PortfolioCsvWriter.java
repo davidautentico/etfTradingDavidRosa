@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -23,7 +22,7 @@ public class PortfolioCsvWriter {
     Files.createDirectories(outputDirectory);
 
     writeDailyReturns(outputDirectory.resolve("portfolio_daily_returns.csv"), result);
-    writeMonthly(outputDirectory.resolve("portfolio_monthly_weights.csv"), result);
+    writeMonthly(outputDirectory.resolve("portfolio_monthly_weights.csv"), properties, result);
   }
 
   private void writeDailyReturns(Path file, PortfolioSimulator.Result result) throws IOException {
@@ -35,21 +34,30 @@ public class PortfolioCsvWriter {
     Files.write(file, lines, StandardCharsets.UTF_8);
   }
 
-  private void writeMonthly(Path file, PortfolioSimulator.Result result) throws IOException {
+  private void writeMonthly(
+      Path file, PortfolioProperties properties, PortfolioSimulator.Result result)
+      throws IOException {
     List<String> lines = new ArrayList<>();
     lines.add(
-        "month;symbol;sharpe;targetWeight;realWeightBefore;realWeightAfter;rebalance;turnover;transactionCost");
+        "month;calculationDate;symbol;sharpe;targetWeight;nominalAmount;realWeightBefore;"
+            + "realWeightAfter;rebalance;turnover;transactionCost");
     for (PortfolioMonthResult month : result.monthResults()) {
       for (String symbol : month.targetWeights().keySet()) {
+        double targetWeight = month.targetWeights().get(symbol);
+        double nominalAmount = properties.allocationCapital() * targetWeight;
         lines.add(
             month.month()
+                + ";"
+                + month.calculationDate()
                 + ";"
                 + symbol
                 + ";"
                 + format(month.sharpes().get(symbol), 6)
                 + ";"
-                + format(month.targetWeights().get(symbol) * 100.0, 1)
+                + format(targetWeight * 100.0, 1)
                 + "%"
+                + ";"
+                + format(nominalAmount, 2)
                 + ";"
                 + format(month.realWeightsBefore().get(symbol) * 100.0, 1)
                 + "%"

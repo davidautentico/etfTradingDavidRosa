@@ -1,6 +1,7 @@
 package com.alphapowertrading.simulator.core.engine;
 
 import com.alphapowertrading.simulator.core.broker.Broker;
+import com.alphapowertrading.simulator.core.broker.FinancingRateProvider;
 import com.alphapowertrading.simulator.core.broker.PositionSide;
 import com.alphapowertrading.simulator.core.broker.Trade;
 import com.alphapowertrading.simulator.core.market.Candle;
@@ -24,6 +25,9 @@ public class BacktestEngine {
   private final double spread;
   private final LocalDate startDate;
   private final LocalDate endDate;
+  private final double leverage;
+  private final FinancingRateProvider financingRateProvider;
+  private final double financingSpread;
 
   public BacktestEngine(
       double initialCapital,
@@ -43,7 +47,10 @@ public class BacktestEngine {
         0.0,
         spread,
         startDate,
-        endDate);
+        endDate,
+        1.0,
+        FinancingRateProvider.zero(),
+        0.0);
   }
 
   public BacktestEngine(
@@ -56,8 +63,45 @@ public class BacktestEngine {
       double spread,
       LocalDate startDate,
       LocalDate endDate) {
+    this(
+        initialCapital,
+        showTrades,
+        showLossWeek,
+        lossWeekThreshold,
+        showMaxDd,
+        commissionRate,
+        spread,
+        startDate,
+        endDate,
+        1.0,
+        FinancingRateProvider.zero(),
+        0.0);
+  }
+
+  public BacktestEngine(
+      double initialCapital,
+      boolean showTrades,
+      boolean showLossWeek,
+      double lossWeekThreshold,
+      boolean showMaxDd,
+      double commissionRate,
+      double spread,
+      LocalDate startDate,
+      LocalDate endDate,
+      double leverage,
+      FinancingRateProvider financingRateProvider,
+      double financingSpread) {
     if (commissionRate < 0) {
       throw new IllegalArgumentException("Commission rate cannot be negative");
+    }
+    if (leverage < 1.0) {
+      throw new IllegalArgumentException("Leverage must be greater than or equal to 1.0");
+    }
+    if (financingSpread < 0.0) {
+      throw new IllegalArgumentException("Financing spread cannot be negative");
+    }
+    if (financingRateProvider == null) {
+      throw new IllegalArgumentException("Financing rate provider cannot be null");
     }
     if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
       throw new IllegalArgumentException(
@@ -73,6 +117,9 @@ public class BacktestEngine {
     this.spread = spread;
     this.startDate = startDate;
     this.endDate = endDate;
+    this.leverage = leverage;
+    this.financingRateProvider = financingRateProvider;
+    this.financingSpread = financingSpread;
   }
 
   public BacktestReport run(MarketData marketData, Strategy strategy) {
@@ -91,7 +138,15 @@ public class BacktestEngine {
               + endDate);
     }
 
-    Broker broker = new Broker(initialCapital, showTrades, commissionRate, spread);
+    Broker broker =
+        new Broker(
+            initialCapital,
+            showTrades,
+            commissionRate,
+            spread,
+            leverage,
+            financingRateProvider,
+            financingSpread);
 
     Candle firstCandle = marketData.get(startIndex);
 
@@ -116,6 +171,11 @@ public class BacktestEngine {
               marketState.peakDate(),
               startIndex,
               endIndex);
+
+      // Finance the position held since the previous trading candle before today's
+      // strategy decision. This avoids charging a newly opened position for time
+      // before it existed and still charges financing before a drawdown-triggered exit.
+      broker.accrueFinancing(candle.date().toLocalDate());
 
       int tradesBefore = broker.trades().size();
 

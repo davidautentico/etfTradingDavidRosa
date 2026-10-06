@@ -18,7 +18,17 @@ public record SimulatorProperties(
     boolean showTrades,
     boolean showLossWeek,
     double lossWeekThreshold,
-    boolean showMaxDd) {
+    boolean showMaxDd,
+    boolean sharpeFilterEnabled,
+    List<Integer> sharpeFilterMonths,
+    double sharpeFilterThreshold,
+    double leverage,
+    boolean financingEnabled,
+    double financingSpread,
+    double byhDrawdownCashThreshold,
+    boolean byhReenterOnRecovery,
+    boolean smaFilterEnabled,
+    int smaFilterPeriod) {
 
   public SimulatorProperties {
     symbol = symbol == null || symbol.isBlank() ? "3QQQ" : symbol;
@@ -34,10 +44,29 @@ public record SimulatorProperties(
       initialCapital = 100_000.0;
     }
 
+    if (leverage < 1.0) {
+      leverage = 1.0;
+    }
+
+    if (financingSpread < 0.0) {
+      throw new IllegalArgumentException("Financing spread cannot be negative");
+    }
+
     strategy = strategy == null || strategy.isBlank() ? "oppwGapRecovery" : strategy;
     strategies = normalize(strategies);
     if (strategies.isEmpty()) {
       strategies = List.of(strategy);
+    }
+
+    sharpeFilterMonths =
+        sharpeFilterMonths == null || sharpeFilterMonths.isEmpty()
+            ? List.of(6, 12)
+            : sharpeFilterMonths;
+
+    smaFilterPeriod = smaFilterPeriod <= 0 ? 280 : smaFilterPeriod;
+
+    if (smaFilterPeriod < 1) {
+      throw new IllegalArgumentException("SMA filter period must be greater than 0");
     }
 
     if (startDate != null && endDate != null && startDate.isAfter(endDate)) {

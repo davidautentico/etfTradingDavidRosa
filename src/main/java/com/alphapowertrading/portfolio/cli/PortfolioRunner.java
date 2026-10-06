@@ -55,6 +55,7 @@ public class PortfolioRunner implements CommandLineRunner {
     System.out.printf("Training window: %d months%n", properties.trainingMonths());
     System.out.printf("Rebalance threshold: %.1f%%%n", properties.rebalanceThreshold() * 100.0);
     System.out.printf("Monthly decisions: %d%n", result.monthResults().size());
+    System.out.printf("Allocation capital: %.2f%n", properties.allocationCapital());
     System.out.printf(
         "Rebalances: %d%n",
         result.monthResults().stream().filter(PortfolioMonthResult -> PortfolioMonthResult.rebalance()).count());
@@ -63,9 +64,20 @@ public class PortfolioRunner implements CommandLineRunner {
       PortfolioMonthResult latestMonth = result.monthResults().get(result.monthResults().size() - 1);
       System.out.println();
       System.out.printf("Latest month: %s%n", latestMonth.month());
-      System.out.println("Target weights:");
+      System.out.printf("Calculation date: %s%n", latestMonth.calculationDate());
+      System.out.printf("Weights changed: %s%n", latestMonth.rebalance() ? "YES" : "NO");
+      System.out.println("Asset weights and Sharpe used for calculation:");
+      System.out.println("  Symbol     Sharpe      Target    Nominal      Real before    Real after");
       latestMonth.targetWeights().forEach(
-          (symbol, weight) -> System.out.printf("  %-8s %.1f%%%n", symbol, weight * 100.0));
+          (symbol, targetWeight) ->
+              System.out.printf(
+                  "  %-8s %8.4f    %6.1f%%   %10.2f    %6.1f%%       %6.1f%%%n",
+                  symbol,
+                  latestMonth.sharpes().get(symbol),
+                  targetWeight * 100.0,
+                  properties.allocationCapital() * targetWeight,
+                  latestMonth.realWeightsBefore().get(symbol) * 100.0,
+                  latestMonth.realWeightsAfter().get(symbol) * 100.0));
     }
 
     System.out.println("============================================");

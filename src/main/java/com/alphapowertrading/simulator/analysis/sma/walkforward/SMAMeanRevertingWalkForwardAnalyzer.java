@@ -11,6 +11,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 /**
  * Performs rolling walk-forward analysis for the SMA mean-reverting strategy.
@@ -147,6 +149,28 @@ public class SMAMeanRevertingWalkForwardAnalyzer {
   public List<WalkForwardResult> analyzeHour(
       MarketData marketData, int hour, double initialEquity, double pipValue) {
 
+    int[] localHours = calculateLocalHours(marketData.candles(), ZoneId.of("Europe/Madrid"));
+    Map<Integer, double[]> smaCache = new HashMap<>();
+    for (int length : smaLengths) {
+      smaCache.put(length, calculateSma(marketData, length));
+    }
+
+    return analyzeHour(
+        marketData, hour, initialEquity, pipValue, localHours, smaCache);
+  }
+
+  /**
+   * Runs walk-forward analysis using precomputed local hours and SMA arrays.
+   * The supplied arrays are reused across every parameter evaluation.
+   */
+  public List<WalkForwardResult> analyzeHour(
+      MarketData marketData,
+      int hour,
+      double initialEquity,
+      double pipValue,
+      int[] localHours,
+      Map<Integer, double[]> smaCache) {
+
     if (marketData == null || marketData.size() == 0) {
       throw new IllegalArgumentException("Market data cannot be empty");
     }
@@ -208,18 +232,23 @@ public class SMAMeanRevertingWalkForwardAnalyzer {
         continue;
       }
 
-      SMAMeanRevertingResult best = findBestParameters(marketData, isStartIndex, isEndIndex, hour);
+      SMAMeanRevertingResult best =
+          findBestParameters(marketData, isStartIndex, isEndIndex, hour, localHours, smaCache);
 
       if (best != null) {
 
         /*
          * Run the selected IS parameters exactly once on OOS.
          */
-        ZoneId zoneId = ZoneId.of("Europe/Madrid");
-
-        int[] localHours = calculateLocalHours(marketData.candles(), zoneId);
+        double[] oosSma = smaCache.get(best.parameters().smaLength());
         SMAMeanRevertingResult oos =
-            analyzer.analyze(marketData, best.parameters(), oosStartIndex, oosEndIndex, localHours);
+            analyzer.analyze(
+                marketData,
+                best.parameters(),
+                oosStartIndex,
+                oosEndIndex,
+                localHours,
+                oosSma);
 
         System.out.println(
             "best "
@@ -277,13 +306,14 @@ public class SMAMeanRevertingWalkForwardAnalyzer {
    * @return best IS result
    */
   private SMAMeanRevertingResult findBestParameters(
-      MarketData marketData, int startIndex, int endIndex, int hour) {
+      MarketData marketData,
+      int startIndex,
+      int endIndex,
+      int hour,
+      int[] localHours,
+      Map<Integer, double[]> smaCache) {
 
     int[] tradingHours = createTradingHours(hour);
-    ZoneId zoneId = ZoneId.of("Europe/Madrid");
-
-    int[] localHours = calculateLocalHours(marketData.candles(), zoneId);
-
     SMAMeanRevertingResult best = null;
 
     for (int sma : smaLengths) {
@@ -302,8 +332,19 @@ public class SMAMeanRevertingWalkForwardAnalyzer {
                     new SMAMeanRevertingParameters(
                         sma, distance, tp, sl, exit, transactionCost, tradingHours);
 
+                double[] smaValues = smaCache.get(sma);
+                if (smaValues == null) {
+                  throw new IllegalStateException("Missing SMA cache for length: " + sma);
+                }
+
                 SMAMeanRevertingResult result =
-                    analyzer.analyze(marketData, parameters, startIndex, endIndex, localHours);
+                    analyzer.analyze(
+                        marketData,
+                        parameters,
+                        startIndex,
+                        endIndex,
+                        localHours,
+                        smaValues);
 
                 if (!passesMinimumFilters(result)) {
                   continue;
@@ -407,6 +448,27 @@ public class SMAMeanRevertingWalkForwardAnalyzer {
     }
 
     return result;
+  }
+
+  private double[] calculateSma(MarketData marketData, int length) {
+    double[] sma = new double[marketData.size()];
+
+    if (marketData.size() <= length) {
+      return sma;
+    }
+
+    long sum = 0L;
+    for (int index = 0; index < length; index++) {
+      sum += marketData.get(index).close();
+    }
+
+    for (int index = length; index < marketData.size(); index++) {
+      sma[index] = (double) sum / length;
+      sum -= marketData.get(index - length).close();
+      sum += marketData.get(index).close();
+    }
+
+    return sma;
   }
 
   private int[] calculateLocalHours(
