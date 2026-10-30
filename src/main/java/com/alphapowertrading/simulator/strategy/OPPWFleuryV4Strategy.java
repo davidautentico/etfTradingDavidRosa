@@ -44,7 +44,7 @@ public class OPPWFleuryV4Strategy implements Strategy {
   }
 
   public OPPWFleuryV4Strategy() {
-    this(0.01, 0.99, 0.01, 0.99, false, List.of(6, 12), 0.0);
+    this(0.00, 0.99, 0.02, 0.99, false, List.of(6, 12), 0.0);
   }
 
   public OPPWFleuryV4Strategy(
@@ -163,7 +163,7 @@ public class OPPWFleuryV4Strategy implements Strategy {
           && !candle.date().equals(LocalDate.of(2020, 11, 9))) {
 
         double shareFactor = 1.0;
-        long entry = (long) (candle.open() * (1 - 0.000));
+        long entry = (long) (candle.open() * (1 + 0.00));
 
         if (openDiffPer >= 0.00) {
           shareFactor = 0.6;
