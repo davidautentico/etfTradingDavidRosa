@@ -29,7 +29,7 @@ public final class Main {
             "REPLACE_WITH_YOUR_CURRENT_USER_TOKEN";
 
     private static final String WS_TOKEN =
-            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtZHMtY2xpZW50IiwiaXNzIjoidG9rZW4tc2VydmljZSIsInNjb3BlIjoid2Vic29ja2V0IiwiaWF0IjoxNzkzMjU1OTI3LCJleHAiOjE3OTMyNTYzNDd9.X48YNfToF8aTWe07FXgI4e3Z6f3kvCTo2RcQceqI3oA";
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtZHMtY2xpZW50IiwiaXNzIjoidG9rZW4tc2VydmljZSIsInNjb3BlIjoid2Vic29ja2V0IiwibWRzX2FjY291bnQiOiJBVVRIRU5USUNBVEVEIiwiaWF0IjoxNzk1ODY0MTM1LCJleHAiOjE3OTU4NjQ1NTV9.O9ouDGErs9afJv2xrGHuPhqQUFH1pS_dMmz2qbv_R6I";
     private static final String TRACING_SALT =
             "af5a8d16eb5dc49f8a72b26fd9185475c7a";
 
@@ -156,6 +156,7 @@ public final class Main {
                 //sleep(5000);
             }
         }
+        System.out.println("Finalizado con fecha: " + LocalDateTime.now());
     }
 
     private static void downloadInstrument (

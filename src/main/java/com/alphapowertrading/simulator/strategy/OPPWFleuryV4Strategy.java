@@ -135,6 +135,52 @@ public class OPPWFleuryV4Strategy implements Strategy {
     unfilteredBroker.recordEquity(context.candle().close());
   }
 
+  private void managePosition(MarketContext context, Broker broker) {
+    Candle candle = context.candle();
+    Candle ycandle = context.marketData().get(context.index() - 1);
+    long todayOpen = candle.open();
+    long todayLow = candle.low();
+    long todayHigh = candle.high();
+    long todayClose = candle.close();
+    long entry = broker.position().entryPrice();
+    DayOfWeek dayOfWeek = candle.date().getDayOfWeek();
+    long targetTp = (long) (entry * (1 + tp));
+    long targetSl = (long) (entry * (1 - sl));
+
+    if (broker.hasOpenPosition() && todayOpen >= targetTp) {
+      targetTp = (long) (todayOpen * (1+OPENTPOFFSET));
+      if (todayHigh >= targetTp) {
+        broker.sell(candle.date(), targetTp, "OPEN TP " + dayOfWeek);
+      }
+    }
+
+    if (broker.hasOpenPosition()
+            && todayOpen < entry
+            && dayOfWeek.ordinal() >= DayOfWeek.THURSDAY.ordinal()) {
+      targetTp = (long) (todayOpen * (1+OPENTPOFFSET));
+      if (todayHigh >= targetTp) {
+        broker.sell(candle.date(), targetTp, "OPEN<ENTRY TP " + dayOfWeek);
+      }
+    }
+
+    if (broker.hasOpenPosition() && todayClose < targetSl) {
+      broker.sell(candle.date(), todayClose, "SL CLOSE " + dayOfWeek);
+    }
+
+    double profitFromMonday = (double) (todayClose - entry) / entry;
+    if (!broker.hasOpenPosition()
+            && profitFromMonday < -0.00
+            && candle.date().getDayOfWeek() == DayOfWeek.TUESDAY
+            && isSmaFilterAllowed(context)
+    ) {
+      buy(context, context.index(), candle.close(), 1.0, broker, BuyType.NO_LUNES);
+    }
+
+    if (broker.hasOpenPosition() && candle.date().getDayOfWeek() == DayOfWeek.FRIDAY) {
+      broker.sell(candle.date(), candle.close(), "WEEKLY_CLOSE");
+    }
+  }
+
   private void processCandle(
       MarketContext context,
       Broker broker,
@@ -282,51 +328,7 @@ public class OPPWFleuryV4Strategy implements Strategy {
     return List.copyOf(months);
   }
 
-  private void managePosition(MarketContext context, Broker broker) {
-    Candle candle = context.candle();
-    Candle ycandle = context.marketData().get(context.index() - 1);
-    long todayOpen = candle.open();
-    long todayLow = candle.low();
-    long todayHigh = candle.high();
-    long todayClose = candle.close();
-    long entry = broker.position().entryPrice();
-    DayOfWeek dayOfWeek = candle.date().getDayOfWeek();
-    long targetTp = (long) (entry * (1 + tp));
-    long targetSl = (long) (entry * (1 - sl));
 
-    if (broker.hasOpenPosition() && todayOpen >= targetTp) {
-      targetTp = (long) (todayOpen * (1+OPENTPOFFSET));
-      if (todayHigh >= targetTp) {
-        broker.sell(candle.date(), targetTp, "OPEN TP " + dayOfWeek);
-      }
-    }
-
-    if (broker.hasOpenPosition()
-        && todayOpen < entry
-        && dayOfWeek.ordinal() >= DayOfWeek.THURSDAY.ordinal()) {
-      targetTp = (long) (todayOpen * (1+OPENTPOFFSET));
-      if (todayHigh >= targetTp) {
-        broker.sell(candle.date(), targetTp, "OPEN<ENTRY TP " + dayOfWeek);
-      }
-    }
-
-    if (broker.hasOpenPosition() && todayClose < targetSl) {
-      broker.sell(candle.date(), todayClose, "SL CLOSE " + dayOfWeek);
-    }
-
-    double profitFromMonday = (double) (todayClose - entry) / entry;
-    if (!broker.hasOpenPosition()
-        && profitFromMonday < -0.00
-        && candle.date().getDayOfWeek() == DayOfWeek.TUESDAY
-       && isSmaFilterAllowed(context)
-    ) {
-      buy(context, context.index(), candle.close(), 1.0, broker, BuyType.NO_LUNES);
-    }
-
-    if (broker.hasOpenPosition() && candle.date().getDayOfWeek() == DayOfWeek.FRIDAY) {
-      broker.sell(candle.date(), candle.close(), "WEEKLY_CLOSE");
-    }
-  }
 
   private void buy(
       MarketContext context,
